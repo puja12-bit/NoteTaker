@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import type { Meeting, ActionItem } from "@/types";
+import type { Meeting } from "@/types";
 import {
   getAllMeetings,
   getMeeting,
@@ -9,6 +9,8 @@ import {
   getDatesWithMeetings,
   updateActionItem,
   updateMeetingNotes,
+  updateMeetingParticipants,
+  updateSegmentSpeaker,
 } from "@/lib/storage";
 
 export function useMeetings() {
@@ -22,7 +24,6 @@ export function useMeetings() {
 
   useEffect(() => {
     refresh();
-
     const onStorage = (e: StorageEvent) => {
       if (e.key === "ma_meetings") refresh();
     };
@@ -61,6 +62,16 @@ export function useMeetings() {
     refresh();
   }, [refresh]);
 
+  const saveParticipants = useCallback((meetingId: string, participants: string[]) => {
+    updateMeetingParticipants(meetingId, participants);
+    refresh();
+  }, [refresh]);
+
+  const saveSpeaker = useCallback((meetingId: string, segmentId: string, speaker: string) => {
+    updateSegmentSpeaker(meetingId, segmentId, speaker);
+    refresh();
+  }, [refresh]);
+
   return {
     meetings,
     datesWithMeetings,
@@ -70,6 +81,8 @@ export function useMeetings() {
     getById,
     toggleActionItem,
     saveNotes,
+    saveParticipants,
+    saveSpeaker,
     refresh,
   };
 }

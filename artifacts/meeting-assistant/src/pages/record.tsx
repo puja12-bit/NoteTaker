@@ -1,7 +1,7 @@
-import { useState, useRef } from "react";
+import { useState, useRef, KeyboardEvent } from "react";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
-import { Mic, MicOff, Pause, Play, Square, AlertTriangle, CheckCircle2, Circle } from "lucide-react";
+import { Mic, MicOff, Pause, Play, Square, AlertTriangle, Circle, X, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
@@ -9,10 +9,13 @@ import { useMeetings } from "@/hooks/useMeetings";
 import { extractActionItems, generateSummary, formatDuration } from "@/lib/nlp";
 import { generateId } from "@/lib/storage";
 import type { Meeting } from "@/types";
+import { speakerColor } from "@/lib/speakers";
 
 export default function RecordPage() {
   const [, navigate] = useLocation();
   const [meetingTitle, setMeetingTitle] = useState("");
+  const [participants, setParticipants] = useState<string[]>([]);
+  const [participantInput, setParticipantInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const startTimeRef = useRef<number>(0);
 
@@ -30,6 +33,25 @@ export default function RecordPage() {
   } = useSpeechRecognition();
 
   const { save } = useMeetings();
+
+  const addParticipant = () => {
+    const name = participantInput.trim();
+    if (name && !participants.includes(name)) {
+      setParticipants((p) => [...p, name]);
+    }
+    setParticipantInput("");
+  };
+
+  const removeParticipant = (name: string) => {
+    setParticipants((p) => p.filter((n) => n !== name));
+  };
+
+  const handleParticipantKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addParticipant();
+    }
+  };
 
   const handleStart = () => {
     startTimeRef.current = Date.now();
@@ -56,6 +78,7 @@ export default function RecordPage() {
       startTime: startTimeRef.current,
       endTime: now,
       duration: durationSeconds,
+      participants,
       transcript: segments,
       summary,
       keyPoints,
@@ -79,10 +102,15 @@ export default function RecordPage() {
       <div className="p-6 max-w-2xl mx-auto">
         <div className="bg-card border border-card-border rounded-xl p-8 text-center">
           <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto mb-3" />
-          <h2 className="text-lg font-semibold text-foreground mb-2">Browser Not Supported</h2>
+          <h2 className="text-lg font-semibold text-foreground mb-2">Browser Engine Not Available</h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Speech recognition requires Chrome, Edge, or Safari. Firefox does not support the Web Speech API.
-            Please open this app in Chrome or Edge for recording functionality.
+            This app works <strong>completely offline</strong> — no internet needed. It uses your browser's
+            built-in speech engine to transcribe audio directly on your device.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+            <strong>Chrome</strong> and <strong>Edge</strong> have this engine built in and work offline.
+            Firefox does not include the speech engine, so it won't work there.
+            Please open this app in Chrome or Edge.
           </p>
         </div>
       </div>
@@ -94,7 +122,7 @@ export default function RecordPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-foreground">Record Meeting</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Your mic captures everything said. Action items addressed to you are highlighted automatically.
+          Everything is processed on your device — no internet required.
         </p>
       </div>
 
@@ -102,17 +130,77 @@ export default function RecordPage() {
         <div className="lg:col-span-3 space-y-4">
           <div className="bg-card border border-card-border rounded-xl p-5">
             {!hasStarted && (
-              <div className="mb-4">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                  Meeting Title (optional)
-                </label>
-                <input
-                  type="text"
-                  value={meetingTitle}
-                  onChange={(e) => setMeetingTitle(e.target.value)}
-                  placeholder={`Meeting — ${format(new Date(), "h:mm a, MMM d")}`}
-                  className="w-full text-sm bg-background border border-input rounded-lg px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
+              <div className="space-y-4 mb-5">
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                    Meeting Title (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={meetingTitle}
+                    onChange={(e) => setMeetingTitle(e.target.value)}
+                    placeholder={`Meeting — ${format(new Date(), "h:mm a, MMM d")}`}
+                    className="w-full text-sm bg-background border border-input rounded-lg px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5" />
+                    Who's in this meeting?
+                  </label>
+                  {participants.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {participants.map((name, i) => (
+                        <span
+                          key={name}
+                          className={cn(
+                            "inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border font-medium",
+                            speakerColor(name, participants)
+                          )}
+                        >
+                          {name}
+                          <button onClick={() => removeParticipant(name)} className="hover:opacity-70">
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={participantInput}
+                      onChange={(e) => setParticipantInput(e.target.value)}
+                      onKeyDown={handleParticipantKey}
+                      placeholder="Type a name and press Enter..."
+                      className="flex-1 text-sm bg-background border border-input rounded-lg px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    <Button size="sm" variant="outline" onClick={addParticipant} disabled={!participantInput.trim()} className="gap-1">
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Add names so you can tag who said what in the transcript later.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {hasStarted && participants.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-4">
+                {participants.map((name) => (
+                  <span
+                    key={name}
+                    className={cn(
+                      "text-[10px] px-2 py-0.5 rounded-full border font-medium",
+                      speakerColor(name, participants)
+                    )}
+                  >
+                    {name}
+                  </span>
+                ))}
               </div>
             )}
 
@@ -167,7 +255,7 @@ export default function RecordPage() {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive mb-4">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 {error}
               </div>
@@ -180,17 +268,17 @@ export default function RecordPage() {
                 </p>
               )}
               {segments.filter((s) => s.isFinal).map((seg) => (
-                <p
+                <div
                   key={seg.id}
                   className={cn(
-                    "text-sm leading-relaxed px-2 py-1 rounded",
+                    "text-sm leading-relaxed px-2 py-1.5 rounded",
                     seg.isAddressedToMe
                       ? "bg-primary/8 border-l-2 border-primary text-foreground"
                       : "text-foreground/80"
                   )}
                 >
                   {seg.text}
-                </p>
+                </div>
               ))}
               {interimText && (
                 <p className="text-sm text-muted-foreground italic px-2">{interimText}</p>
@@ -199,7 +287,7 @@ export default function RecordPage() {
 
             {hasStarted && (
               <p className="text-[10px] text-muted-foreground mt-2">
-                Blue highlighted text = addressed to you
+                Highlighted = addressed to you · After saving, tag each line with a speaker name
               </p>
             )}
           </div>
@@ -238,13 +326,14 @@ export default function RecordPage() {
               <Stat label="Words captured" value={segments.filter(s => s.isFinal).reduce((acc, s) => acc + s.text.split(' ').length, 0).toString()} />
               <Stat label="Segments" value={segments.filter(s => s.isFinal).length.toString()} />
               <Stat label="Addressed to you" value={segmentsForMe.length.toString()} />
+              <Stat label="Participants" value={participants.length.toString()} />
               {elapsedMs > 0 && <Stat label="Duration" value={formatDuration(elapsedMs)} />}
             </div>
           </div>
 
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-            <p className="text-xs text-amber-700 leading-relaxed">
-              <strong>Tip:</strong> Works best in Chrome or Edge. Make sure microphone permissions are granted. All data is stored locally — nothing leaves your device.
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            <p className="text-xs text-emerald-700 leading-relaxed">
+              <strong>Fully offline.</strong> Speech is processed by Chrome/Edge's built-in engine on your device. No data is sent anywhere. Works with no internet or signal.
             </p>
           </div>
         </div>

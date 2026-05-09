@@ -4,6 +4,7 @@ export interface TranscriptSegment {
   timestamp: number;
   isAddressedToMe: boolean;
   isFinal: boolean;
+  speaker?: string;
 }
 
 export interface ActionItem {
@@ -12,6 +13,7 @@ export interface ActionItem {
   text: string;
   completed: boolean;
   createdAt: number;
+  speaker?: string;
 }
 
 export interface Meeting {
@@ -21,6 +23,7 @@ export interface Meeting {
   startTime: number;
   endTime?: number;
   duration?: number;
+  participants: string[];
   transcript: TranscriptSegment[];
   summary: string;
   keyPoints: string[];

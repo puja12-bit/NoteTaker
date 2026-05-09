@@ -1,11 +1,13 @@
-import type { Meeting, ActionItem } from "@/types";
+import type { Meeting } from "@/types";
 
 const MEETINGS_KEY = "ma_meetings";
 
 function loadMeetings(): Meeting[] {
   try {
     const raw = localStorage.getItem(MEETINGS_KEY);
-    return raw ? (JSON.parse(raw) as Meeting[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Meeting[];
+    return parsed.map((m) => ({ participants: [], ...m }));
   } catch {
     return [];
   }
@@ -62,6 +64,26 @@ export function updateMeetingNotes(meetingId: string, notes: string): void {
   const meeting = meetings.find((m) => m.id === meetingId);
   if (!meeting) return;
   meeting.notes = notes;
+  saveMeetings(meetings);
+}
+
+export function updateMeetingParticipants(meetingId: string, participants: string[]): void {
+  const meetings = loadMeetings();
+  const meeting = meetings.find((m) => m.id === meetingId);
+  if (!meeting) return;
+  meeting.participants = participants;
+  saveMeetings(meetings);
+}
+
+export function updateSegmentSpeaker(meetingId: string, segmentId: string, speaker: string): void {
+  const meetings = loadMeetings();
+  const meeting = meetings.find((m) => m.id === meetingId);
+  if (!meeting) return;
+  const seg = meeting.transcript.find((s) => s.id === segmentId);
+  if (!seg) return;
+  seg.speaker = speaker || undefined;
+  const actionItem = meeting.actionItems.find((a) => a.createdAt === seg.timestamp);
+  if (actionItem && speaker) actionItem.speaker = speaker;
   saveMeetings(meetings);
 }
 
