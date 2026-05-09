@@ -1,0 +1,253 @@
+import { useState, useEffect } from "react";
+import { useParams, useLocation } from "wouter";
+import { format, parseISO } from "date-fns";
+import { CheckCircle2, Circle, Clock, FileText, Trash2, ChevronLeft, Highlighter } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useMeetings } from "@/hooks/useMeetings";
+import { formatDuration } from "@/lib/nlp";
+import type { Meeting, ActionItem } from "@/types";
+
+export default function MeetingDetail() {
+  const { id } = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
+  const { getById, toggleActionItem, saveNotes, remove } = useMeetings();
+  const [meeting, setMeeting] = useState<Meeting | undefined>(undefined);
+  const [notes, setNotes] = useState("");
+  const [activeTab, setActiveTab] = useState<"summary" | "transcript" | "notes">("summary");
+  const [notesSaved, setNotesSaved] = useState(false);
+
+  useEffect(() => {
+    const m = getById(id);
+    setMeeting(m);
+    if (m) setNotes(m.notes || "");
+  }, [id, getById]);
+
+  const handleToggle = (itemId: string, completed: boolean) => {
+    toggleActionItem(id, itemId, completed);
+    setMeeting(getById(id));
+  };
+
+  const handleSaveNotes = () => {
+    saveNotes(id, notes);
+    setNotesSaved(true);
+    setTimeout(() => setNotesSaved(false), 2000);
+  };
+
+  const handleDelete = () => {
+    if (confirm("Delete this meeting? This cannot be undone.")) {
+      remove(id);
+      navigate("/");
+    }
+  };
+
+  if (!meeting) {
+    return (
+      <div className="p-6">
+        <p className="text-muted-foreground">Meeting not found.</p>
+        <button onClick={() => navigate("/")} className="text-primary text-sm hover:underline mt-2">
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  const pendingItems = meeting.actionItems.filter((a) => !a.completed);
+  const completedItems = meeting.actionItems.filter((a) => a.completed);
+  const duration = meeting.duration ? formatDuration(meeting.duration * 1000) : null;
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      <div className="mb-5">
+        <button
+          onClick={() => navigate("/")}
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-3 transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Back to Dashboard
+        </button>
+
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">{meeting.title}</h1>
+            <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+              <span>{format(parseISO(meeting.date), "EEEE, MMMM d, yyyy")}</span>
+              {duration && (
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  {duration}
+                </span>
+              )}
+              <span>{meeting.transcript.filter((s) => s.isFinal).length} segments</span>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleDelete} className="text-destructive hover:text-destructive gap-1.5 flex-shrink-0">
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-1 space-y-4">
+          <div className="bg-card border border-card-border rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold text-sm text-foreground">Action Items</h2>
+              <div className="flex gap-1.5 text-[10px]">
+                {pendingItems.length > 0 && (
+                  <span className="bg-amber-50 text-amber-600 border border-amber-200 rounded-full px-1.5 py-0.5 font-medium">
+                    {pendingItems.length} pending
+                  </span>
+                )}
+                {completedItems.length > 0 && (
+                  <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-full px-1.5 py-0.5 font-medium">
+                    {completedItems.length} done
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {meeting.actionItems.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No action items detected for this meeting.</p>
+            ) : (
+              <div className="space-y-2">
+                {meeting.actionItems.map((item) => (
+                  <ActionItemRow key={item.id} item={item} onToggle={(c) => handleToggle(item.id, c)} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {meeting.keyPoints.length > 0 && (
+            <div className="bg-card border border-card-border rounded-xl p-4">
+              <h2 className="font-semibold text-sm text-foreground mb-3">Key Points</h2>
+              <ul className="space-y-2">
+                {meeting.keyPoints.map((kp, i) => (
+                  <li key={i} className="flex items-start gap-2 text-xs text-foreground/80 leading-relaxed">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 flex-shrink-0" />
+                    {kp}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-2">
+          <div className="bg-card border border-card-border rounded-xl overflow-hidden">
+            <div className="flex border-b border-border">
+              {(["summary", "transcript", "notes"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setActiveTab(tab)}
+                  className={cn(
+                    "flex-1 py-3 text-xs font-medium capitalize transition-colors",
+                    activeTab === tab
+                      ? "text-primary border-b-2 border-primary -mb-px bg-primary/5"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            <div className="p-4">
+              {activeTab === "summary" && (
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Summary</h3>
+                    {meeting.summary ? (
+                      <p className="text-sm text-foreground leading-relaxed">{meeting.summary}</p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground italic">No summary generated.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "transcript" && (
+                <div className="space-y-2 max-h-[500px] overflow-y-auto">
+                  {meeting.transcript.filter((s) => s.isFinal).length === 0 ? (
+                    <p className="text-sm text-muted-foreground italic">No transcript available.</p>
+                  ) : (
+                    meeting.transcript
+                      .filter((s) => s.isFinal)
+                      .map((seg) => (
+                        <div
+                          key={seg.id}
+                          className={cn(
+                            "text-sm leading-relaxed px-3 py-2 rounded-lg border",
+                            seg.isAddressedToMe
+                              ? "bg-primary/8 border-primary/20 text-foreground"
+                              : "bg-transparent border-transparent text-foreground/80"
+                          )}
+                        >
+                          <div className="flex items-start gap-2">
+                            {seg.isAddressedToMe && (
+                              <Highlighter className="h-3 w-3 text-primary mt-1 flex-shrink-0" />
+                            )}
+                            <span className="flex-1">{seg.text}</span>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            {formatDuration(seg.timestamp)}
+                          </p>
+                        </div>
+                      ))
+                  )}
+                </div>
+              )}
+
+              {activeTab === "notes" && (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">Personal notes — stored locally on your device.</p>
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Add your personal notes, thoughts, or follow-ups here..."
+                    className="w-full h-64 text-sm bg-background border border-input rounded-lg px-3 py-2.5 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none leading-relaxed"
+                  />
+                  <div className="flex items-center justify-between">
+                    <Button size="sm" onClick={handleSaveNotes}>
+                      {notesSaved ? "Saved!" : "Save Notes"}
+                    </Button>
+                    {notesSaved && (
+                      <span className="text-xs text-emerald-600 flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Saved locally
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ActionItemRow({ item, onToggle }: { item: ActionItem; onToggle: (completed: boolean) => void }) {
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2.5 p-2.5 rounded-lg border transition-colors",
+        item.completed
+          ? "bg-muted/30 border-border/40"
+          : "bg-background border-border hover:border-primary/30"
+      )}
+    >
+      <button onClick={() => onToggle(!item.completed)} className="mt-0.5 flex-shrink-0">
+        {item.completed ? (
+          <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+        ) : (
+          <Circle className="h-4 w-4 text-muted-foreground hover:text-primary transition-colors" />
+        )}
+      </button>
+      <p className={cn("text-xs leading-snug flex-1", item.completed && "line-through text-muted-foreground")}>
+        {item.text}
+      </p>
+    </div>
+  );
+}
